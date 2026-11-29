@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>VR Camera Fun</title>
+<style>
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  body {
+    background: #000;
+    color: #fff;
+    font-family: system-ui, -apple-system, sans-serif;
+    overflow: hidden;
+    width: 100vw;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+  }
+  #vr-container {
+    display: flex;
+    width: 100%;
+    height: 100%;
+    gap: 2px;
+    background: #111;
+  }
+  .eye {
+    flex: 1;
+    height: 100%;
+    overflow: hidden;
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #000;
+  }
+  video {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    transition: transform 0.2s ease, filter 0.2s ease;
+  }
+  #controls {
+    position: fixed;
+    bottom: 16px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    justify-content: center;
+    background: rgba(20, 20, 20, 0.75);
+    backdrop-filter: blur(8px);
+    padding: 10px 14px;
+    border-radius: 16px;
+    z-index: 10;
+    width: max-content;
+    max-width: 95vw;
+    transition: opacity 0.3s ease;
+  }
+  #controls.hidden {
+    opacity: 0;
+    pointer-events: none;
+  }
+  button {
+    background: #2b2b2b;
+    color: #fff;
+    border: 1px solid #444;
+    padding: 8px 12px;
+    border-radius: 10px;
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+  }
+  button.active {
+    background: #0066cc;
+    border-color: #3399ff;
+  }
+  #start-overlay {
+    position: fixed;
+    inset: 0;
+    background: #0d0d0d;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 16px;
+    z-index: 20;
+    padding: 24px;
+    text-align: center;
+  }
+  #start-btn {
+    background: #0066cc;
+    border: none;
+    padding: 14px 28px;
+    font-size: 16px;
+    border-radius: 12px;
+  }
+  .hint {
+    font-size: 13px;
+    color: #999;
+    max-width: 340px;
+    line-height: 1.4;
+  }
+</style>
+</head>
+<body>
+
+<div id="start-overlay">
+  <h2>VR Камера</h2>
+  <p class="hint">Нажмите кнопку ниже, чтобы дать доступ к камере и перейти в полноэкранный режим. Нажатие на экран во время работы скрывает или показывает панель кнопок.</p>
+  <button id="start-btn">Запустить камеру</button>
+  <p id="error-msg" class="hint" style="color: #ff5555;"></p>
+</div>
+
+<div id="vr-container">
+  <div class="eye"><video id="vid-left" autoplay playsinline muted></video></div>
+  <div class="eye"><video id="vid-right" autoplay playsinline muted></video></div>
+</div>
+
+<div id="controls">
+  <button id="btn-flip">Переворот 180°</button>
+  <button id="btn-mirror">Зеркало</button>
+  <button id="btn-bw">Ч/Б</button>
+  <button id="btn-invert">Негатив</button>
+  <button id="btn-hue">Психоделика</button>
+  <button id="btn-cam">Сменить камеру</button>
+</div>
+
+<script>
+  const vidLeft = document.getElementById('vid-left');
+  const vidRight = document.getElementById('vid-right');
+  const startOverlay = document.getElementById('start-overlay');
+  const startBtn = document.getElementById('start-btn');
+  const errorMsg = document.getElementById('error-msg');
+  const controls = document.getElementById('controls');
+  const vrContainer = document.getElementById('vr-container');
+
+  let currentStream = null;
+  let facingMode = 'environment';
+
+  const state = {
+    flip: false,
+    mirror: false,
+    bw: false,
+    invert: false,
+    hue: false
+  };
+
+  function updateEffects() {
+    let transforms = [];
+    if (state.flip) transforms.push('rotate(180deg)');
+    if (state.mirror) transforms.push('scaleX(-1)');
+    const transformStr = transforms.join(' ');
+
+    let filters = [];
+    if (state.bw) filters.push('grayscale(100%) contrast(120%)');
+    if (state.invert) filters.push('invert(100%)');
+    if (state.hue) filters.push('hue-rotate(180deg) saturate(300%)');
+    const filterStr = filters.join(' ');
+
+    [vidLeft, vidRight].forEach(v => {
+      v.style.transform = transformStr;
+      v.style.filter = filterStr;
+    });
+  }
+
+  async function startCamera() {
+    if (currentStream) {
+      currentStream.getTracks().forEach(t => t.stop());
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: {
+          facingMode: facingMode,
+          width: { ideal: 1280 },
+          height: { ideal: 720 }
+        },
+        audio: false
+      });
+      currentStream = stream;
+      vidLeft.srcObject = stream;
+      vidRight.srcObject = stream;
+      startOverlay.style.display = 'none';
+
+      if (document.documentElement.requestFullscreen) {
+        document.documentElement.requestFullscreen().catch(() => {});
+      }
+    } catch (err) {
+      errorMsg.textContent = 'Не удалось открыть камеру. Браузеры разрешают доступ к камере только по HTTPS или на localhost (локальный файл file:// может блокироваться).';
+    }
+  }
+
+  startBtn.addEventListener('click', startCamera);
+
+  function bindToggle(id, key) {
+    const btn = document.getElementById(id);
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      state[key] = !state[key];
+      btn.classList.toggle('active', state[key]);
+      updateEffects();
+    });
+  }
+
+  bindToggle('btn-flip', 'flip');
+  bindToggle('btn-mirror', 'mirror');
+  bindToggle('btn-bw', 'bw');
+  bindToggle('btn-invert', 'invert');
+  bindToggle('btn-hue', 'hue');
+
+  document.getElementById('btn-cam').addEventListener('click', (e) => {
+    e.stopPropagation();
+    facingMode = facingMode === 'environment' ? 'user' : 'environment';
+    startCamera();
+  });
+
+  vrContainer.addEventListener('click', () => {
+    controls.classList.toggle('hidden');
+  });
+</script>
+</body>
+</html>
