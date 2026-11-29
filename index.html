@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <title>VR & Anaglyph Camera Fun</title>
+  <title>VR & Anaglyph Camera</title>
   <style>
     * {
       box-sizing: border-box;
@@ -26,6 +26,7 @@
       display: flex;
       width: 100%;
       height: 100%;
+      position: relative;
     }
 
     .eye {
@@ -51,12 +52,11 @@
       will-change: transform, filter;
     }
 
-    body.anaglyph-mode #vr-container {
+    #vr-container.anaglyph {
       display: block;
-      position: relative;
     }
 
-    body.anaglyph-mode .eye {
+    #vr-container.anaglyph .eye {
       position: absolute;
       inset: 0;
       width: 100%;
@@ -64,7 +64,7 @@
       border: none;
     }
 
-    body.anaglyph-mode .eye:last-child {
+    #vr-container.anaglyph .eye:last-child {
       mix-blend-mode: screen;
     }
 
@@ -82,7 +82,7 @@
       flex-direction: column;
       gap: 10px;
       z-index: 100;
-      width: min(94vw, 560px);
+      width: min(94vw, 540px);
       transition: opacity 0.25s, transform 0.25s;
     }
 
@@ -116,9 +116,9 @@
       color: #fff;
     }
 
-    button#btn-anaglyph.active {
-      background: linear-gradient(90deg, #e52d27, #00b4db);
-      border-color: #fff;
+    button.anaglyph-btn.active {
+      background: linear-gradient(90deg, #d32f2f 0%, #1976d2 100%);
+      border-color: #64b5f6;
     }
 
     .sliders {
@@ -169,21 +169,21 @@
 </head>
 <body>
 
-  <svg width="0" height="0" style="position:absolute;">
+  <svg width="0" height="0" style="position:absolute;pointer-events:none;">
     <defs>
-      <filter id="anaglyph-left" color-interpolation-filters="sRGB">
+      <filter id="anaglyph-red" color-interpolation-filters="sRGB">
         <feColorMatrix type="matrix" values="
-          1 0 0 0 0
-          0 0 0 0 0
-          0 0 0 0 0
-          0 0 0 1 0"/>
+          0.299 0.587 0.114 0 0
+          0     0     0     0 0
+          0     0     0     0 0
+          0     0     0     1 0"/>
       </filter>
-      <filter id="anaglyph-right" color-interpolation-filters="sRGB">
+      <filter id="anaglyph-blue" color-interpolation-filters="sRGB">
         <feColorMatrix type="matrix" values="
-          0 0 0 0 0
-          0 1 0 0 0
-          0 0 1 0 0
-          0 0 0 1 0"/>
+          0     0     0     0 0
+          0     0     0     0 0
+          0.299 0.587 0.114 0 0
+          0     0     0     1 0"/>
       </filter>
     </defs>
   </svg>
@@ -201,7 +201,7 @@
 
   <div id="controls">
     <div class="btn-row">
-      <button id="btn-anaglyph">Анаглиф 3D</button>
+      <button id="btn-anaglyph" class="anaglyph-btn">Анаглиф (R/B)</button>
       <button id="btn-flip">Переворот 180°</button>
       <button id="btn-mirror">Зеркало</button>
       <button id="btn-bw">Ч/Б</button>
@@ -226,6 +226,7 @@
   </div>
 
   <script>
+    const vrContainer = document.getElementById('vr-container');
     const videoLeft = document.getElementById('video-left');
     const videoRight = document.getElementById('video-right');
     const controls = document.getElementById('controls');
@@ -245,8 +246,8 @@
       invert: false,
       psy: false,
       ipd: Number(localStorage.getItem('vr_ipd') ?? 40),
+      anaglyphShift: Number(localStorage.getItem('vr_anaglyph_shift') ?? 12),
       zoom: Number(localStorage.getItem('vr_zoom') ?? 90),
-      anaglyphShift: Number(localStorage.getItem('vr_ana_shift') ?? 12),
       facingMode: 'environment'
     };
 
@@ -277,8 +278,6 @@
     }
 
     function updateVisuals() {
-      document.body.classList.toggle('anaglyph-mode', state.anaglyph);
-
       const baseFilters = [];
       if (state.bw) baseFilters.push('grayscale(100%) contrast(120%)');
       if (state.invert) baseFilters.push('invert(100%)');
@@ -289,33 +288,31 @@
       const scaleY = (state.flip ? -1 : 1) * (state.zoom / 100);
 
       if (state.anaglyph) {
-        ipdLabel.textContent = 'Сдвиг 3D (R/C)';
-        ipdSlider.min = -60;
-        ipdSlider.max = 60;
-        ipdSlider.value = state.anaglyphShift;
+        vrContainer.classList.add('anaglyph');
+        ipdLabel.textContent = 'Сдвиг R/B';
+        const shift = state.anaglyphShift;
 
-        videoLeft.style.filter = `${baseFilterStr} url(#anaglyph-left)`.trim();
-        videoRight.style.filter = `${baseFilterStr} url(#anaglyph-right)`.trim();
+        videoLeft.style.filter = `${baseFilterStr} url(#anaglyph-red)`.trim();
+        videoRight.style.filter = `${baseFilterStr} url(#anaglyph-blue)`.trim();
 
-        videoLeft.style.transform = `translateX(${-state.anaglyphShift}px) scale(${scaleX}, ${scaleY})`;
-        videoRight.style.transform = `translateX(${state.anaglyphShift}px) scale(${scaleX}, ${scaleY})`;
+        videoLeft.style.transform = `translateX(${shift}px) scale(${scaleX}, ${scaleY})`;
+        videoRight.style.transform = `translateX(${-shift}px) scale(${scaleX}, ${scaleY})`;
 
-        ipdVal.textContent = `${state.anaglyphShift}px`;
-        localStorage.setItem('vr_ana_shift', state.anaglyphShift);
+        ipdVal.textContent = `${shift}px`;
+        localStorage.setItem('vr_anaglyph_shift', shift);
       } else {
+        vrContainer.classList.remove('anaglyph');
         ipdLabel.textContent = 'Сближение глаз';
-        ipdSlider.min = -150;
-        ipdSlider.max = 150;
-        ipdSlider.value = state.ipd;
+        const ipd = state.ipd;
 
         videoLeft.style.filter = baseFilterStr;
         videoRight.style.filter = baseFilterStr;
 
-        videoLeft.style.transform = `translateX(${state.ipd}px) scale(${scaleX}, ${scaleY})`;
-        videoRight.style.transform = `translateX(${-state.ipd}px) scale(${scaleX}, ${scaleY})`;
+        videoLeft.style.transform = `translateX(${ipd}px) scale(${scaleX}, ${scaleY})`;
+        videoRight.style.transform = `translateX(${-ipd}px) scale(${scaleX}, ${scaleY})`;
 
-        ipdVal.textContent = `${state.ipd}px`;
-        localStorage.setItem('vr_ipd', state.ipd);
+        ipdVal.textContent = `${ipd}px`;
+        localStorage.setItem('vr_ipd', ipd);
       }
 
       zoomVal.textContent = `${state.zoom}%`;
@@ -328,6 +325,11 @@
         e.stopPropagation();
         state[key] = !state[key];
         btn.classList.toggle('active', state[key]);
+
+        if (key === 'anaglyph') {
+          ipdSlider.value = state.anaglyph ? state.anaglyphShift : state.ipd;
+        }
+
         updateVisuals();
       });
     }
