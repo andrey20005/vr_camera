@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <title>VR Camera Fun</title>
+  <title>VR & Anaglyph Camera Fun</title>
   <style>
     * {
       box-sizing: border-box;
@@ -51,6 +51,23 @@
       will-change: transform, filter;
     }
 
+    body.anaglyph-mode #vr-container {
+      display: block;
+      position: relative;
+    }
+
+    body.anaglyph-mode .eye {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      border: none;
+    }
+
+    body.anaglyph-mode .eye:last-child {
+      mix-blend-mode: screen;
+    }
+
     #controls {
       position: fixed;
       bottom: 16px;
@@ -65,7 +82,7 @@
       flex-direction: column;
       gap: 10px;
       z-index: 100;
-      width: min(92vw, 520px);
+      width: min(94vw, 560px);
       transition: opacity 0.25s, transform 0.25s;
     }
 
@@ -99,6 +116,11 @@
       color: #fff;
     }
 
+    button#btn-anaglyph.active {
+      background: linear-gradient(90deg, #e52d27, #00b4db);
+      border-color: #fff;
+    }
+
     .sliders {
       display: flex;
       flex-direction: column;
@@ -115,7 +137,7 @@
     }
 
     .slider-row label {
-      min-width: 115px;
+      min-width: 125px;
     }
 
     .slider-row input[type="range"] {
@@ -124,7 +146,7 @@
     }
 
     .slider-row span {
-      min-width: 42px;
+      min-width: 44px;
       text-align: right;
       font-variant-numeric: tabular-nums;
     }
@@ -147,6 +169,25 @@
 </head>
 <body>
 
+  <svg width="0" height="0" style="position:absolute;">
+    <defs>
+      <filter id="anaglyph-left" color-interpolation-filters="sRGB">
+        <feColorMatrix type="matrix" values="
+          1 0 0 0 0
+          0 0 0 0 0
+          0 0 0 0 0
+          0 0 0 1 0"/>
+      </filter>
+      <filter id="anaglyph-right" color-interpolation-filters="sRGB">
+        <feColorMatrix type="matrix" values="
+          0 0 0 0 0
+          0 1 0 0 0
+          0 0 1 0 0
+          0 0 0 1 0"/>
+      </filter>
+    </defs>
+  </svg>
+
   <div id="hint">Нажми на экран, чтобы скрыть/показать меню</div>
 
   <div id="vr-container">
@@ -160,6 +201,7 @@
 
   <div id="controls">
     <div class="btn-row">
+      <button id="btn-anaglyph">Анаглиф 3D</button>
       <button id="btn-flip">Переворот 180°</button>
       <button id="btn-mirror">Зеркало</button>
       <button id="btn-bw">Ч/Б</button>
@@ -171,7 +213,7 @@
 
     <div class="sliders">
       <div class="slider-row">
-        <label for="ipd-slider">Сближение глаз</label>
+        <label id="ipd-label" for="ipd-slider">Сближение глаз</label>
         <input type="range" id="ipd-slider" min="-150" max="150" value="40">
         <span id="ipd-val">40px</span>
       </div>
@@ -189,12 +231,14 @@
     const controls = document.getElementById('controls');
     const hint = document.getElementById('hint');
 
+    const ipdLabel = document.getElementById('ipd-label');
     const ipdSlider = document.getElementById('ipd-slider');
     const ipdVal = document.getElementById('ipd-val');
     const zoomSlider = document.getElementById('zoom-slider');
     const zoomVal = document.getElementById('zoom-val');
 
     const state = {
+      anaglyph: false,
       flip: false,
       mirror: false,
       bw: false,
@@ -202,6 +246,7 @@
       psy: false,
       ipd: Number(localStorage.getItem('vr_ipd') ?? 40),
       zoom: Number(localStorage.getItem('vr_zoom') ?? 90),
+      anaglyphShift: Number(localStorage.getItem('vr_ana_shift') ?? 12),
       facingMode: 'environment'
     };
 
@@ -232,25 +277,48 @@
     }
 
     function updateVisuals() {
-      const filters = [];
-      if (state.bw) filters.push('grayscale(100%) contrast(120%)');
-      if (state.invert) filters.push('invert(100%)');
-      if (state.psy) filters.push('hue-rotate(180deg) saturate(300%)');
-      const filterStr = filters.join(' ');
+      document.body.classList.toggle('anaglyph-mode', state.anaglyph);
+
+      const baseFilters = [];
+      if (state.bw) baseFilters.push('grayscale(100%) contrast(120%)');
+      if (state.invert) baseFilters.push('invert(100%)');
+      if (state.psy) baseFilters.push('hue-rotate(180deg) saturate(300%)');
+      const baseFilterStr = baseFilters.join(' ');
 
       const scaleX = (state.mirror ? -1 : 1) * (state.zoom / 100);
       const scaleY = (state.flip ? -1 : 1) * (state.zoom / 100);
 
-      videoLeft.style.filter = filterStr;
-      videoRight.style.filter = filterStr;
+      if (state.anaglyph) {
+        ipdLabel.textContent = 'Сдвиг 3D (R/C)';
+        ipdSlider.min = -60;
+        ipdSlider.max = 60;
+        ipdSlider.value = state.anaglyphShift;
 
-      videoLeft.style.transform = `translateX(${state.ipd}px) scale(${scaleX}, ${scaleY})`;
-      videoRight.style.transform = `translateX(${-state.ipd}px) scale(${scaleX}, ${scaleY})`;
+        videoLeft.style.filter = `${baseFilterStr} url(#anaglyph-left)`.trim();
+        videoRight.style.filter = `${baseFilterStr} url(#anaglyph-right)`.trim();
 
-      ipdVal.textContent = `${state.ipd}px`;
+        videoLeft.style.transform = `translateX(${-state.anaglyphShift}px) scale(${scaleX}, ${scaleY})`;
+        videoRight.style.transform = `translateX(${state.anaglyphShift}px) scale(${scaleX}, ${scaleY})`;
+
+        ipdVal.textContent = `${state.anaglyphShift}px`;
+        localStorage.setItem('vr_ana_shift', state.anaglyphShift);
+      } else {
+        ipdLabel.textContent = 'Сближение глаз';
+        ipdSlider.min = -150;
+        ipdSlider.max = 150;
+        ipdSlider.value = state.ipd;
+
+        videoLeft.style.filter = baseFilterStr;
+        videoRight.style.filter = baseFilterStr;
+
+        videoLeft.style.transform = `translateX(${state.ipd}px) scale(${scaleX}, ${scaleY})`;
+        videoRight.style.transform = `translateX(${-state.ipd}px) scale(${scaleX}, ${scaleY})`;
+
+        ipdVal.textContent = `${state.ipd}px`;
+        localStorage.setItem('vr_ipd', state.ipd);
+      }
+
       zoomVal.textContent = `${state.zoom}%`;
-
-      localStorage.setItem('vr_ipd', state.ipd);
       localStorage.setItem('vr_zoom', state.zoom);
     }
 
@@ -264,6 +332,7 @@
       });
     }
 
+    bindToggle('btn-anaglyph', 'anaglyph');
     bindToggle('btn-flip', 'flip');
     bindToggle('btn-mirror', 'mirror');
     bindToggle('btn-bw', 'bw');
@@ -286,7 +355,12 @@
     });
 
     ipdSlider.addEventListener('input', (e) => {
-      state.ipd = Number(e.target.value);
+      const val = Number(e.target.value);
+      if (state.anaglyph) {
+        state.anaglyphShift = val;
+      } else {
+        state.ipd = val;
+      }
       updateVisuals();
     });
 
